@@ -1,9 +1,9 @@
 package com.security;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
 import org.springframework.http.HttpMethod;
 
 import org.springframework.security.authentication.AuthenticationManager;
@@ -14,6 +14,8 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import com.service.CustomUserDetailsService;
 
@@ -29,6 +31,10 @@ public class SecurityConfig {
     @Autowired
     private JwtAuthenticationFilter jwtAuthenticationFilter;
 
+    @Autowired
+    @Qualifier("handlerExceptionResolver")
+    private HandlerExceptionResolver handlerExceptionResolver;
+
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
 
@@ -41,6 +47,10 @@ public class SecurityConfig {
         return authenticationProvider;
     }
 
+    /*
+     * Do not change this method's name, return type,
+     * arguments or throws declaration.
+     */
     @Bean
     public AuthenticationManager authenticationManager(
             AuthenticationConfiguration configuration)
@@ -56,100 +66,91 @@ public class SecurityConfig {
 
         http
 
-            // REST API, so CSRF is disabled
+            // JWT REST APIs do not use CSRF tokens
             .csrf(csrf -> csrf.disable())
 
-            // JWT is stateless
+            // Do not create or use an HTTP session
             .sessionManagement(session ->
-                session.sessionCreationPolicy(
-                    SessionCreationPolicy.STATELESS
-                )
-            )
+                    session.sessionCreationPolicy(
+                            SessionCreationPolicy.STATELESS))
 
-            // Authorization rules
+            // Register the DAO authentication provider
+            .authenticationProvider(authenticationProvider())
+
+            // Configure endpoint authorization
             .authorizeHttpRequests(auth -> auth
 
-                // Register and login are public
-                .requestMatchers(
-                    "/auth/register",
-                    "/auth/login"
-                ).permitAll()
+                    // Registration and login are public
+                    .requestMatchers(
+                            "/auth/register",
+                            "/auth/login")
+                    .permitAll()
 
-                // GET -> ADMIN or USER
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/bands/**",
-                    "/albums/**"
-                ).hasAnyRole("ADMIN", "USER")
+                    // GET operations are allowed for ADMIN and USER
+                    .requestMatchers(
+                            HttpMethod.GET,
+                            "/bands/**",
+                            "/albums/**")
+                    .hasAnyRole("ADMIN", "USER")
 
-                // POST -> ADMIN only
-                .requestMatchers(
-                    HttpMethod.POST,
-                    "/bands/**",
-                    "/albums/**"
-                ).hasRole("ADMIN")
+                    // POST operations are allowed only for ADMIN
+                    .requestMatchers(
+                            HttpMethod.POST,
+                            "/bands/**",
+                            "/albums/**")
+                    .hasRole("ADMIN")
 
-                // PUT -> ADMIN only
-                .requestMatchers(
-                    HttpMethod.PUT,
-                    "/bands/**",
-                    "/albums/**"
-                ).hasRole("ADMIN")
+                    // PUT operations are allowed only for ADMIN
+                    .requestMatchers(
+                            HttpMethod.PUT,
+                            "/bands/**",
+                            "/albums/**")
+                    .hasRole("ADMIN")
 
-                // DELETE -> ADMIN only
-                .requestMatchers(
-                    HttpMethod.DELETE,
-                    "/bands/**",
-                    "/albums/**"
-                ).hasRole("ADMIN")
+                    // DELETE operations are allowed only for ADMIN
+                    .requestMatchers(
+                            HttpMethod.DELETE,
+                            "/bands/**",
+                            "/albums/**")
+                    .hasRole("ADMIN")
 
-                // Everything else requires authentication
-                .anyRequest()
-                .authenticated()
+                    // Any other endpoint requires authentication
+                    .anyRequest()
+                    .authenticated()
             )
 
-            // Authentication provider
-            .authenticationProvider(
-                authenticationProvider()
-            )
-
-            // 401 and 403 handling
+            // Handle security-filter-chain exceptions centrally
             .exceptionHandling(exception -> exception
 
-                // Missing / invalid authentication -> 401
-                .authenticationEntryPoint(
-                    (request, response, authException) -> {
+                    // Missing authentication or missing JWT -> 401
+                    .authenticationEntryPoint(
+                            (request, response, authException) -> {
 
-                        request.setAttribute(
-                            "securityException",
-                            authException
-                        );
+                                handlerExceptionResolver.resolveException(
+                                        request,
+                                        response,
+                                        null,
+                                        authException);
+                            }
+                    )
 
-                        request.getRequestDispatcher("/error")
-                                .forward(request, response);
-                    }
-                )
+                    // Authenticated user with insufficient role -> 403
+                    .accessDeniedHandler(
+                            (request, response, accessDeniedException) -> {
 
-                // Authenticated but insufficient role -> 403
-                .accessDeniedHandler(
-                    (request, response, accessDeniedException) -> {
-
-                        request.setAttribute(
-                            "securityException",
-                            accessDeniedException
-                        );
-
-                        request.getRequestDispatcher("/error")
-                                .forward(request, response);
-                    }
-                )
+                                handlerExceptionResolver.resolveException(
+                                        request,
+                                        response,
+                                        null,
+                                        accessDeniedException);
+                            }
+                    )
             )
 
-            // JWT filter must execute before authorization
+            // Validate JWT before Spring performs authorization
             .addFilterBefore(
-                jwtAuthenticationFilter,
-                UsernamePasswordAuthenticationFilter.class
-            );
+                    jwtAuthenticationFilter,
+                    UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
