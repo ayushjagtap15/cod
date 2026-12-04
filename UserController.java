@@ -24,10 +24,12 @@ public class UserController {
     public ResponseEntity<AppUser> registerUser(
             @Valid @RequestBody AppUser user) {
 
-        AppUser savedUser = userService.registerUser(user);
+        AppUser registeredUser = userService.registerUser(user);
+
+        registeredUser.setPassword(null);
 
         return new ResponseEntity<>(
-                savedUser,
+                registeredUser,
                 HttpStatus.CREATED
         );
     }

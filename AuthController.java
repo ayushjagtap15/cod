@@ -1,6 +1,7 @@
 package com.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -25,7 +26,8 @@ public class AuthController {
     private JwtUtil jwtUtil;
 
     @PostMapping("/login")
-    public AuthResponse login(@RequestBody AuthRequest request) {
+    public ResponseEntity<AuthResponse> login(
+            @RequestBody AuthRequest request) {
 
         Authentication authentication =
                 authenticationManager.authenticate(
@@ -45,10 +47,12 @@ public class AuthController {
                 .next()
                 .getAuthority();
 
-        return new AuthResponse(
+        AuthResponse response = new AuthResponse(
                 userDetails.getUsername(),
                 token,
                 role
         );
+
+        return ResponseEntity.ok(response);
     }
 }

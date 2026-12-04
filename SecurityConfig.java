@@ -1,21 +1,22 @@
 package com.security;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
-import com.exception.SecurityExceptionHandler;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.access.AccessDeniedException;
 
 @Configuration
 public class SecurityConfig {
@@ -30,24 +31,7 @@ public class SecurityConfig {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
-    private SecurityExceptionHandler securityExceptionHandler;
-
-    @Bean
-    public DaoAuthenticationProvider authenticationProvider() {
-
-        DaoAuthenticationProvider provider =
-                new DaoAuthenticationProvider(userDetailsService);
-
-        provider.setPasswordEncoder(passwordEncoder);
-
-        return provider;
-    }
-
-    @Bean
-    public AuthenticationManager authenticationManager() {
-
-        return new ProviderManager(authenticationProvider());
-    }
+    private HandlerExceptionResolver handlerExceptionResolver;
 
     @Bean
     public SecurityFilterChain securityFilterChain(
@@ -56,68 +40,93 @@ public class SecurityConfig {
         http
             .csrf(csrf -> csrf.disable())
 
-            .httpBasic(basic -> basic.disable())
-
-            .formLogin(form -> form.disable())
-
             .sessionManagement(session ->
-                session.sessionCreationPolicy(
-                    SessionCreationPolicy.STATELESS))
+                    session.sessionCreationPolicy(
+                            SessionCreationPolicy.STATELESS))
 
             .authorizeHttpRequests(auth -> auth
 
-                .requestMatchers(
-                    "/auth/register",
-                    "/auth/login")
-                .permitAll()
+                    .requestMatchers(
+                            "/auth/register",
+                            "/auth/login")
+                    .permitAll()
 
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/**")
-                .hasAnyRole("ADMIN", "USER")
+                    .requestMatchers(HttpMethod.GET, "/**")
+                    .hasAnyRole("ADMIN", "USER")
 
-                .requestMatchers(
-                    HttpMethod.POST,
-                    "/**")
-                .hasRole("ADMIN")
+                    .requestMatchers(
+                            HttpMethod.POST,
+                            "/**")
+                    .hasRole("ADMIN")
 
-                .requestMatchers(
-                    HttpMethod.PUT,
-                    "/**")
-                .hasRole("ADMIN")
+                    .requestMatchers(
+                            HttpMethod.PUT,
+                            "/**")
+                    .hasRole("ADMIN")
 
-                .requestMatchers(
-                    HttpMethod.DELETE,
-                    "/**")
-                .hasRole("ADMIN")
+                    .requestMatchers(
+                            HttpMethod.DELETE,
+                            "/**")
+                    .hasRole("ADMIN")
 
-                .anyRequest()
-                .authenticated()
+                    .anyRequest()
+                    .authenticated()
+            )
+
+            .exceptionHandling(exception -> exception
+
+                    .authenticationEntryPoint(
+                            (request, response, authException) -> {
+
+                                handlerExceptionResolver.resolveException(
+                                        request,
+                                        response,
+                                        null,
+                                        new InsufficientAuthenticationException(
+                                                "Authentication required",
+                                                authException));
+                            })
+
+                    .accessDeniedHandler(
+                            (request, response, accessDeniedException) -> {
+
+                                handlerExceptionResolver.resolveException(
+                                        request,
+                                        response,
+                                        null,
+                                        new AccessDeniedException(
+                                                "You do not have permission to access this resource",
+                                                accessDeniedException));
+                            })
             )
 
             .authenticationProvider(authenticationProvider())
 
-            .exceptionHandling(ex -> ex
-                .authenticationEntryPoint(securityExceptionHandler)
-                .accessDeniedHandler(securityExceptionHandler)
-            )
-
             .addFilterBefore(
-                jwtAuthenticationFilter,
-                UsernamePasswordAuthenticationFilter.class);
+                    jwtAuthenticationFilter,
+                    UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 
     @Bean
-    public FilterRegistrationBean<JwtAuthenticationFilter>
-            jwtFilterRegistration(JwtAuthenticationFilter filter) {
+    public DaoAuthenticationProvider authenticationProvider() {
 
-        FilterRegistrationBean<JwtAuthenticationFilter> registration =
-                new FilterRegistrationBean<>(filter);
+        DaoAuthenticationProvider provider =
+                new DaoAuthenticationProvider();
 
-        registration.setEnabled(false);
+        provider.setUserDetailsService(userDetailsService);
 
-        return registration;
+        provider.setPasswordEncoder(passwordEncoder);
+
+        return provider;
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(
+            AuthenticationConfiguration configuration)
+            throws Exception {
+
+        return configuration.getAuthenticationManager();
     }
 }
