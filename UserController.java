@@ -26,8 +26,6 @@ public class UserController {
 
         AppUser registeredUser = userService.registerUser(user);
 
-        registeredUser.setPassword(null);
-
         return new ResponseEntity<>(
                 registeredUser,
                 HttpStatus.CREATED

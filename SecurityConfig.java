@@ -1,10 +1,14 @@
 package com.security;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -13,10 +17,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.web.servlet.HandlerExceptionResolver;
 
-import org.springframework.security.authentication.InsufficientAuthenticationException;
-import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 @Configuration
 public class SecurityConfig {
@@ -31,6 +33,7 @@ public class SecurityConfig {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    @Qualifier("handlerExceptionResolver")
     private HandlerExceptionResolver handlerExceptionResolver;
 
     @Bean
@@ -47,6 +50,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
 
                     .requestMatchers(
+                            HttpMethod.POST,
                             "/auth/register",
                             "/auth/login")
                     .permitAll()
@@ -54,19 +58,13 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/**")
                     .hasAnyRole("ADMIN", "USER")
 
-                    .requestMatchers(
-                            HttpMethod.POST,
-                            "/**")
+                    .requestMatchers(HttpMethod.POST, "/**")
                     .hasRole("ADMIN")
 
-                    .requestMatchers(
-                            HttpMethod.PUT,
-                            "/**")
+                    .requestMatchers(HttpMethod.PUT, "/**")
                     .hasRole("ADMIN")
 
-                    .requestMatchers(
-                            HttpMethod.DELETE,
-                            "/**")
+                    .requestMatchers(HttpMethod.DELETE, "/**")
                     .hasRole("ADMIN")
 
                     .anyRequest()
@@ -116,7 +114,6 @@ public class SecurityConfig {
                 new DaoAuthenticationProvider();
 
         provider.setUserDetailsService(userDetailsService);
-
         provider.setPasswordEncoder(passwordEncoder);
 
         return provider;

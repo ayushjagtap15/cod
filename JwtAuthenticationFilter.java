@@ -3,8 +3,10 @@ package com.security;
 import java.io.IOException;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
@@ -29,7 +31,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private CustomUserDetailsService userDetailsService;
 
     @Autowired
+    @Qualifier("handlerExceptionResolver")
     private HandlerExceptionResolver handlerExceptionResolver;
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+
+        String path = request.getServletPath();
+
+        return path.equals("/auth/register")
+                || path.equals("/auth/login");
+    }
 
     @Override
     protected void doFilterInternal(
@@ -42,7 +54,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 request.getHeader("Authorization");
 
         if (authorizationHeader == null) {
-
             filterChain.doFilter(request, response);
             return;
         }
@@ -74,32 +85,27 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String username = jwtUtil.extractUsername(token);
 
             if (username == null || username.isBlank()) {
+                throw new BadCredentialsException(
+                        "Invalid JWT token");
+            }
+
+            UserDetails userDetails =
+                    userDetailsService.loadUserByUsername(username);
+
+            if (!jwtUtil.validateToken(token, userDetails)) {
 
                 throw new BadCredentialsException(
                         "Invalid JWT token");
             }
 
-            if (SecurityContextHolder.getContext()
-                    .getAuthentication() == null) {
+            UsernamePasswordAuthenticationToken authentication =
+                    new UsernamePasswordAuthenticationToken(
+                            userDetails,
+                            null,
+                            userDetails.getAuthorities());
 
-                UserDetails userDetails =
-                        userDetailsService.loadUserByUsername(username);
-
-                if (!jwtUtil.validateToken(token, userDetails)) {
-
-                    throw new BadCredentialsException(
-                            "Invalid JWT token");
-                }
-
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(
-                                userDetails,
-                                null,
-                                userDetails.getAuthorities());
-
-                SecurityContextHolder.getContext()
-                        .setAuthentication(authentication);
-            }
+            SecurityContextHolder.getContext()
+                    .setAuthentication(authentication);
 
         } catch (JwtException | IllegalArgumentException ex) {
 
@@ -110,7 +116,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             return;
 
-        } catch (org.springframework.security.core.AuthenticationException ex) {
+        } catch (AuthenticationException ex) {
 
             handleAuthenticationException(
                     request,

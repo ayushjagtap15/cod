@@ -2,10 +2,9 @@ package com.security;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import javax.crypto.SecretKey;
 
@@ -33,17 +32,14 @@ public class JwtUtil {
 
     public String generateToken(UserDetails userDetails) {
 
-        Map<String, Object> claims = new HashMap<>();
-
-        claims.put("roles",
-                userDetails.getAuthorities()
-                        .stream()
-                        .map(authority -> authority.getAuthority())
-                        .toList());
+        List<String> roles = userDetails.getAuthorities()
+                .stream()
+                .map(authority -> authority.getAuthority())
+                .collect(Collectors.toList());
 
         return Jwts.builder()
-                .setClaims(claims)
                 .setSubject(userDetails.getUsername())
+                .claim("roles", roles)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(
                         System.currentTimeMillis() + EXPIRATION_TIME))
@@ -64,7 +60,6 @@ public class JwtUtil {
             Function<Claims, T> claimsResolver) {
 
         Claims claims = extractAllClaims(token);
-
         return claimsResolver.apply(claims);
     }
 
@@ -78,26 +73,26 @@ public class JwtUtil {
     }
 
     public boolean isTokenExpired(String token) {
-
-        return extractExpiration(token).before(new Date());
+        return !extractExpiration(token).after(new Date());
     }
 
     public boolean validateToken(
             String token,
             UserDetails userDetails) {
 
-        String username = extractUsername(token);
-
         Claims claims = extractAllClaims(token);
+
+        String username = claims.getSubject();
 
         Object roles = claims.get("roles");
 
         List<String> expectedRoles = userDetails.getAuthorities()
                 .stream()
                 .map(authority -> authority.getAuthority())
-                .toList();
+                .collect(Collectors.toList());
 
-        return username.equals(userDetails.getUsername())
+        return username != null
+                && username.equals(userDetails.getUsername())
                 && !isTokenExpired(token)
                 && expectedRoles.equals(roles);
     }
